@@ -15,6 +15,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# One compose rebuild at a time for this app, whether the caller is the
+# GitHub runner wrapper or a laptop SSH deploy.
+_eyesense_deploy_lock="/tmp/eyesense-deploy-$(basename "$PWD").lock"
+exec 9>"$_eyesense_deploy_lock"
+if ! flock -w 900 9; then
+  echo "Timed out waiting for another deploy of $(basename "$PWD")" >&2
+  exit 1
+fi
+
 GIT_REMOTE="${GIT_REMOTE:-origin}"
 GIT_BRANCH="${GIT_BRANCH:-main}"
 COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"

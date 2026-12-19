@@ -1,0 +1,22 @@
+name: Deploy Debate Fact Checker to eyesense
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eyesense-debate-fact-checker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'tguless/debate-fact-checker' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, eyesense]
+    timeout-minutes: 45
+    steps:
+      - name: Deploy on eyesense
+        run: sudo -n /usr/local/sbin/eyesense-gha-deploy debate-fact-checker

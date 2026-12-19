@@ -85,3 +85,7 @@ Commit and redeploy for CloudFront to serve the new preview.
 ## Database
 
 Production uses Postgres in Docker (`dfc-postgres` volume). Schema sync runs `prisma db push` on each deploy.
+
+## GitHub runner deploy
+
+Push to the default branch. The eyesense self-hosted runner runs the existing deploy script. `./scripts/trigger-eyesense-deploy.sh` waits for that run and does not rebuild the same commit again. A laptop SSH deploy asks for confirmation, or requires `DEPLOY_FORCE_SSH=1` when non-interactive.

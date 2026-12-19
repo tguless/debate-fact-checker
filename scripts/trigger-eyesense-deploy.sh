@@ -20,6 +20,26 @@ GIT_BRANCH="${GIT_BRANCH:-main}"
 
 cd "$ROOT"
 
+# If the eyesense runner workflow is on this branch, wait for that deploy.
+# Do not SSH a second compose rebuild of the same commit.
+_eyesense_gha_lib="" _search_dir="${ROOT:-${root:-.}}"
+while [ "$_search_dir" != "/" ]; do
+  if [ -f "$_search_dir/scripts/lib/eyesense-gha-deploy-wait.sh" ]; then
+    _eyesense_gha_lib="$_search_dir/scripts/lib/eyesense-gha-deploy-wait.sh"
+    break
+  fi
+  _search_dir="$(dirname "$_search_dir")"
+done
+if [ -z "$_eyesense_gha_lib" ] && [ -f "$HOME/llm-ocr/scripts/lib/eyesense-gha-deploy-wait.sh" ]; then
+  _eyesense_gha_lib="$HOME/llm-ocr/scripts/lib/eyesense-gha-deploy-wait.sh"
+fi
+if [ -n "$_eyesense_gha_lib" ]; then
+  # shellcheck source=/dev/null
+  source "$_eyesense_gha_lib"
+  wait_for_eyesense_runner_deploy "${ROOT:-$root}" "${GIT_BRANCH:-main}" || true
+fi
+
+
 if [ "${DEPLOY_SKIP_GIT_CHECK:-}" != "1" ]; then
   if [ -n "$(git status --porcelain)" ]; then
     echo "Uncommitted changes — commit and push first:" >&2
@@ -88,6 +108,17 @@ ensure_verizon_port_forward() {
 }
 
 ensure_verizon_port_forward
+
+
+# Runner-owned apps: laptop SSH needs confirmation or DEPLOY_FORCE_SSH=1.
+if declare -F guard_eyesense_laptop_ssh_deploy >/dev/null 2>&1; then
+  guard_eyesense_laptop_ssh_deploy "${ROOT:-$root}" "${GIT_BRANCH:-main}"
+elif [ -f "${ROOT:-$root}/.github/workflows/eyesense-deploy.yml" ] && [ "${DEPLOY_FORCE_SSH:-}" != "1" ]; then
+  echo "Laptop SSH deploy blocked for this runner-owned app." >&2
+  echo "Push to the default branch and let the eyesense runner deploy." >&2
+  echo "Agents and scripts must set DEPLOY_FORCE_SSH=1 to override." >&2
+  exit 1
+fi
 
 ssh "$HOST" bash -s <<EOF
 set -euo pipefail
