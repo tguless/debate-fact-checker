@@ -14,7 +14,114 @@
       owner.parentElement?.id !== 'public-visit-options' || window.parent !== window.top ||
       navigator.globalPrivacyControl || navigator.doNotTrack === '1') return
   const id = 'G-G0DZLNTD57'
+  // Revalidate the public code here too. Attribution fields come from constants.
+  const campaign = () => {
+    const name = owner.dataset.promotion || ''
+    const match = /^ps-debate-(20[2-9][0-9]{5})-(0[1-9]|[1-9][0-9])-(ig|ip|fb|fp|li|lp|ib|is|yt|x|rd|web|mail|qr|gg|ia|fa|la)()$/.exec(name)
+    if (!match) return {}
+    const [, day, slot, placement] = match
+    const date = new Date(day.slice(0,4) + '-' + day.slice(4,6) + '-' + day.slice(6) + 'T00:00:00Z')
+    if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0,10).replace(/-/g, '') !== day) return {}
+    const sources = {
+      "ig": [
+        "instagram",
+        "social",
+        "company-reel"
+      ],
+      "ip": [
+        "instagram",
+        "social",
+        "personal-reel"
+      ],
+      "fb": [
+        "facebook",
+        "social",
+        "company-post"
+      ],
+      "fp": [
+        "facebook",
+        "social",
+        "personal-share"
+      ],
+      "li": [
+        "linkedin",
+        "social",
+        "company-post"
+      ],
+      "lp": [
+        "linkedin",
+        "social",
+        "personal-share"
+      ],
+      "ib": [
+        "instagram",
+        "social",
+        "profile-link"
+      ],
+      "is": [
+        "instagram",
+        "social",
+        "story-link"
+      ],
+      "yt": [
+        "youtube",
+        "video",
+        "video-link"
+      ],
+      "x": [
+        "x",
+        "social",
+        "post"
+      ],
+      "rd": [
+        "reddit",
+        "social",
+        "post"
+      ],
+      "web": [
+        "pomsoft.net",
+        "referral",
+        "website"
+      ],
+      "mail": [
+        "pomsoft",
+        "email",
+        "newsletter"
+      ],
+      "qr": [
+        "print",
+        "qr",
+        "print"
+      ],
+      "gg": [
+        "google",
+        "cpc",
+        "ad"
+      ],
+      "ia": [
+        "instagram",
+        "paid_social",
+        "ad"
+      ],
+      "fa": [
+        "facebook",
+        "paid_social",
+        "ad"
+      ],
+      "la": [
+        "linkedin",
+        "paid_social",
+        "ad"
+      ]
+    }
+    const [source, medium, content] = sources[placement]
+    return {
+      campaign_id: 'ps-debate-' + day + '-' + slot,
+      campaign_name: name, campaign_source: source, campaign_medium: medium, campaign_content: content
+    }
+  }
   const page = {
+    ...campaign(),
     page_location: 'https://debate.paperiq.ai/',
     page_title: 'Public entry',
     page_referrer: owner.dataset.referringSite || ''

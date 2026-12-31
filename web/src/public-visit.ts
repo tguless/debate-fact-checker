@@ -10,6 +10,7 @@ function privateBrowser() {
 }
 
 function forgetCookies() {
+  clearPromotion()
   for (const item of document.cookie.split(';')) {
     const name = item.trim().split('=')[0]
     if (name === 'pv_ga' || name?.startsWith('pv_ga_')) {
@@ -18,9 +19,56 @@ function forgetCookies() {
   }
 }
 
+
+// Only a fixed Pomsoft placement on its intended public page can be attributed.
+// Never pass through a visitor-supplied campaign name, account, query or page URL.
+const promoStorage = 'public-promotion-v1'
+function publicPromotion() {
+  const match = /^#ps=(ps-debate-(20[2-9][0-9]{5})-(0[1-9]|[1-9][0-9])-(ig|ip|fb|fp|li|lp|ib|is|yt|x|rd|web|mail|qr|gg|ia|fa|la)())$/.exec(window.location.hash)
+  if (!match || window.location.search) return
+  const [, code, day, slot, channel, route] = match
+  if (!code || !day || !slot || !channel) return
+  const date = new Date(day.slice(0,4) + '-' + day.slice(4,6) + '-' + day.slice(6) + 'T00:00:00Z')
+  if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0,10).replace(/-/g, '') !== day) return
+  const paths: Record<string, string> = {"main": "/"}
+  const path = paths[route || 'main']
+  if (!path || path.replace(/\/$/, '') !== window.location.pathname.replace(/\/$/, '')) return
+  return { code, link: 'debate/' + day + '-' + slot + '/' + channel + (route ? '/' + route : '') }
+}
+
+function clearPromotion() {
+  try { sessionStorage.removeItem(promoStorage) } catch { /* Storage unavailable. */ }
+}
+
+// One observed landing or signup click per placement in this tab for 30 minutes.
+// A saved code is never sufficient to start tracking a visit on another page.
+function promotionCounter(promo: ReturnType<typeof publicPromotion>) {
+  const sent = new Set<string>()
+  return (stage: 'landing' | 'intent') => {
+    if (!promo || privateBrowser() || sent.has(stage) || publicPromotion()?.code !== promo.code) return
+    sent.add(stage)
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(promoStorage) || 'null')
+      const age = Date.now() - Number(stored?.time)
+      const current = stored?.code === promo.code && age >= 0 && age < 1800000
+      if (current && stored[stage] === true) return
+      sessionStorage.setItem(promoStorage, JSON.stringify({
+        code: promo.code, time: current ? stored.time : Date.now(),
+        landing: stage === 'landing' || (current && stored.landing === true),
+        intent: stage === 'intent' || (current && stored.intent === true)
+      }))
+    } catch { /* Still deduplicate on this page when tab storage is disabled. */ }
+    void fetch('https://pomsoft.net/psmccollab/events/campaign/' + stage + '/' + promo.link, {
+      method: 'POST', mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer',
+      keepalive: true
+    }).catch(() => { /* A blocked counter must never interrupt navigation. */ })
+  }
+}
+
 function choice() {
   try {
-    const [answer, saved] = (localStorage.getItem(key) || '').split(':')
+    const [answer, saved, scope] = (localStorage.getItem(key) || '').split(':')
+    if (answer === 'yes' && scope !== 'promo1' && publicPromotion()) return ''
     const age = Date.now() - Number(saved)
     if (age >= 0 && age < lifetime && (answer === 'yes' || answer === 'no')) return answer
   } catch { /* No persistent storage means no automatic opt-in. */ }
@@ -74,10 +122,11 @@ export function mountPublicVisit() {
     <button type="button" id="change" hidden>Analytics</button>
     <section>
       <strong>Optional analytics</strong>
-      <p>Allow Google Analytics cookies to measure visits to this public page? </p>
+      <p>Allow Google Analytics cookies for public visits and Pomsoft campaign measurement? </p>
       <details><summary>What gets shared</summary>
         <p>Google receives the public page name, a browser identifier, device information and, when recognized, the referring site. Your browser connects to Google using its IP address. Advertising features are off.</p>
-        <p>We leave out form entries, account details, URL parameters and private work. Your choice stays on this site for up to 180 days. Use Analytics to change it anytime.</p>
+        <p>On a promotion link, Google receives a fixed campaign code. Pomsoft counts the visit. This tab remembers the code for 30 minutes to limit repeat counts.</p>
+        <p>We leave out form entries, account details, other URL details and private work. Your choice stays on this site for up to 180 days. Use Analytics to change it anytime.</p>
       </details>
       <div><button id="no" type="button">No thanks</button><button id="yes" type="button">Allow analytics</button></div>
     </section><slot></slot>`
@@ -85,6 +134,8 @@ export function mountPublicVisit() {
   const change = button('change')
   const section = panel.querySelector('section')!
   let frame: HTMLIFrameElement | undefined
+  const promo = publicPromotion()
+  const count = promotionCounter(promo)
   function stop() {
     frame?.remove()
     frame = undefined
@@ -101,6 +152,10 @@ export function mountPublicVisit() {
       frame.title = 'Consented public page measurement'
       frame.referrerPolicy = 'no-referrer'
       frame.dataset.referringSite = source()
+      if (promo && publicPromotion()?.code === promo.code) {
+        frame.dataset.promotion = promo.code
+        count('landing')
+      }
       frame.src = '/marketing/public-visit.html'
       container.appendChild(frame)
     }
@@ -113,7 +168,7 @@ export function mountPublicVisit() {
     section.hidden = !!value
   }
   function choose(value: string) {
-    try { localStorage.setItem(key, value + ':' + Date.now()) } catch { /* Current page only. */ }
+    try { localStorage.setItem(key, value + ':' + Date.now() + ':promo1') } catch { /* Current page only. */ }
     display(value)
     change.focus({ preventScroll: true })
   }
