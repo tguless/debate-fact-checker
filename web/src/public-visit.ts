@@ -59,7 +59,7 @@ function promotionCounter(promo: ReturnType<typeof publicPromotion>) {
       }))
     } catch { /* Still deduplicate on this page when tab storage is disabled. */ }
     void fetch('https://pomsoft.net/psmccollab/events/campaign/' + stage + '/' + promo.link, {
-      method: 'POST', mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer',
+      method: 'POST', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer',
       keepalive: true
     }).catch(() => { /* A blocked counter must never interrupt navigation. */ })
   }
