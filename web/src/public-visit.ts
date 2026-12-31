@@ -49,10 +49,14 @@ function promotionCounter(promo: ReturnType<typeof publicPromotion>) {
     sent.add(stage)
     try {
       const stored = JSON.parse(sessionStorage.getItem(promoStorage) || 'null')
+      const consent = localStorage.getItem(key)
       const age = Date.now() - Number(stored?.time)
-      const current = stored?.code === promo.code && age >= 0 && age < 1800000
+      const current = stored?.code === promo.code && stored.consent === consent && age >= 0 && age < 1800000
       if (current && stored[stage] === true) return
       sessionStorage.setItem(promoStorage, JSON.stringify({
+        consent,
+        signup: current && stored.signup === true,
+        firstuse: current && stored.firstuse === true,
         code: promo.code, time: current ? stored.time : Date.now(),
         landing: stage === 'landing' || (current && stored.landing === true),
         intent: stage === 'intent' || (current && stored.intent === true)
@@ -68,7 +72,7 @@ function promotionCounter(promo: ReturnType<typeof publicPromotion>) {
 function choice() {
   try {
     const [answer, saved, scope] = (localStorage.getItem(key) || '').split(':')
-    if (answer === 'yes' && scope !== 'promo1' && publicPromotion()) return ''
+    if (answer === 'yes' && scope !== 'promo2' && publicPromotion()) return ''
     const age = Date.now() - Number(saved)
     if (age >= 0 && age < lifetime && (answer === 'yes' || answer === 'no')) return answer
   } catch { /* No persistent storage means no automatic opt-in. */ }
@@ -122,10 +126,10 @@ export function mountPublicVisit() {
     <button type="button" id="change" hidden>Analytics</button>
     <section>
       <strong>Optional analytics</strong>
-      <p>Allow Google Analytics cookies for public visits and Pomsoft campaign measurement? </p>
+      <p>Allow Google Analytics cookies on public pages? For a campaign visit, also let Pomsoft count first use in this tab for 30 minutes.</p>
       <details><summary>What gets shared</summary>
         <p>Google receives the public page name, a browser identifier, device information and, when recognized, the referring site. Your browser connects to Google using its IP address. Advertising features are off.</p>
-        <p>On a promotion link, Google receives a fixed campaign code. Pomsoft counts the visit. This tab remembers the code for 30 minutes to limit repeat counts.</p>
+        <p>Google receives a fixed campaign code on the public page. Pomsoft counts the visit. After that, your browser sends Pomsoft only this code and a milestone, once each per campaign visit. We count first use when an analysis finishes.</p>
         <p>We leave out form entries, account details, other URL details and private work. Your choice stays on this site for up to 180 days. Use Analytics to change it anytime.</p>
       </details>
       <div><button id="no" type="button">No thanks</button><button id="yes" type="button">Allow analytics</button></div>
@@ -168,7 +172,7 @@ export function mountPublicVisit() {
     section.hidden = !!value
   }
   function choose(value: string) {
-    try { localStorage.setItem(key, value + ':' + Date.now() + ':promo1') } catch { /* Current page only. */ }
+    try { localStorage.setItem(key, value + ':' + Date.now() + (promo ? ':promo2' : ':public')) } catch { /* Current page only. */ }
     display(value)
     change.focus({ preventScroll: true })
   }

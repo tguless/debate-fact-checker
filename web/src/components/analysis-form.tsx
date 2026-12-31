@@ -1,5 +1,6 @@
 "use client";
 
+import { campaignMilestone } from '../campaign-milestones';
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2Icon, OctagonXIcon, SearchIcon } from "lucide-react";
@@ -37,6 +38,7 @@ export function AnalysisForm({ variant = "primary" }: { variant?: "primary" | "s
         throw new Error(data.error ?? "Analysis failed");
       }
 
+      if (data.analysis?.id) campaignMilestone('firstuse');
       toast.success("Analysis complete");
       router.push(`/analyses/${data.analysis.id}`);
       router.refresh();

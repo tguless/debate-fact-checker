@@ -63,16 +63,29 @@ export NEXT_PUBLIC_APP_URL="$(grep '^NEXT_PUBLIC_APP_URL=' .env.local | cut -d= 
 
 # Only explicitly marked public-page changes can skip stateful deploy steps.
 public_web=false
-if [[ "$(git log -1 --format='%(trailers:key=Eyesense-Deploy,valueonly)')" == public-web ]]; then
-  git diff --quiet --no-renames HEAD^ HEAD -- . \
-      ':(exclude)scripts/deploy-eyesense.sh' \
-      ':(exclude)web/src/app/page.tsx' \
-      ':(exclude)web/src/PublicVisit.tsx' \
-      ':(exclude)web/src/public-visit.ts' \
-      ':(exclude)web/public/marketing/public-visit.html' || {
-    echo "Unexpected file in a public-web release." >&2
-    exit 1
-  }
+# Campaign measurement changes use only the existing web deployment path.
+web_release="$(git log -1 --format='%(trailers:key=Eyesense-Deploy,valueonly)')"
+if [[ "$web_release" == public-web || "$web_release" == campaign-web ]]; then
+  if [[ "$web_release" == campaign-web ]]; then
+    git diff --quiet --no-renames HEAD^ HEAD -- . \
+        ':(exclude)scripts/deploy-eyesense.sh' \
+        ':(exclude)web/src/campaign-milestones.ts' \
+        ':(exclude)web/src/components/analysis-form.tsx' \
+        ':(exclude)web/src/public-visit.ts' || {
+      echo "Unexpected file in a campaign web release." >&2
+      exit 1
+    }
+  else
+    git diff --quiet --no-renames HEAD^ HEAD -- . \
+        ':(exclude)scripts/deploy-eyesense.sh' \
+        ':(exclude)web/src/app/page.tsx' \
+        ':(exclude)web/src/PublicVisit.tsx' \
+        ':(exclude)web/src/public-visit.ts' \
+        ':(exclude)web/public/marketing/public-visit.html' || {
+      echo "Unexpected file in a public-web release." >&2
+      exit 1
+    }
+  fi
   docker network inspect debate-fact-checker_default >/dev/null
   [[ "$(docker inspect --format '{{.State.Running}}' debate-fact-checker-web)" == true ]]
   public_web=true
