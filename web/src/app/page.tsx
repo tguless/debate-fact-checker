@@ -1,3 +1,4 @@
+import { PublicVisit } from '../PublicVisit'
 import Link from "next/link";
 import { ShieldAlertIcon } from "lucide-react";
 import { AgentPageClient } from "@/app/agent/agent-page-client";
@@ -15,6 +16,7 @@ export default async function HomePage() {
 
   return (
     <main className="relative min-h-screen overflow-hidden">
+      <PublicVisit />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(59,130,246,0.18),transparent_40%),radial-gradient(circle_at_bottom_right,rgba(168,85,247,0.16),transparent_35%)]" />
 
       <div className="relative mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-8 px-6 py-10">

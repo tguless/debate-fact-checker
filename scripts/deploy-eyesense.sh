@@ -61,23 +61,44 @@ echo "Deploying at $(pwd) @ $(git rev-parse --short HEAD) — $(git log -1 --for
 
 export NEXT_PUBLIC_APP_URL="$(grep '^NEXT_PUBLIC_APP_URL=' .env.local | cut -d= -f2- | tr -d '"' || echo 'https://debate.paperiq.ai')"
 
-${COMPOSE} up -d postgres
+# Only explicitly marked public-page changes can skip stateful deploy steps.
+public_web=false
+if [[ "$(git log -1 --format='%(trailers:key=Eyesense-Deploy,valueonly)')" == public-web ]]; then
+  git diff --quiet --no-renames HEAD^ HEAD -- . \
+      ':(exclude)scripts/deploy-eyesense.sh' \
+      ':(exclude)web/src/app/page.tsx' \
+      ':(exclude)web/src/PublicVisit.tsx' \
+      ':(exclude)web/src/public-visit.ts' \
+      ':(exclude)web/public/marketing/public-visit.html' || {
+    echo "Unexpected file in a public-web release." >&2
+    exit 1
+  }
+  docker network inspect debate-fact-checker_default >/dev/null
+  [[ "$(docker inspect --format '{{.State.Running}}' debate-fact-checker-web)" == true ]]
+  public_web=true
+fi
 
-echo "Waiting for Postgres..."
-for _ in $(seq 1 30); do
-  if ${COMPOSE} exec -T postgres pg_isready -U dfc -d debate_fact_checker >/dev/null 2>&1; then
-    break
-  fi
-  sleep 1
-done
+if $public_web; then
+  ${COMPOSE} up -d --build --no-deps web
+else
+  ${COMPOSE} up -d postgres
 
-echo "Syncing database schema (prisma db push)..."
-docker run --rm --network debate-fact-checker_default \
-  -v "$PWD/web:/app" -w /app \
-  -e DATABASE_URL="$DB_URL" \
-  node:20-alpine sh -c "npm ci --ignore-scripts && npx prisma db push"
+  echo "Waiting for Postgres..."
+  for _ in $(seq 1 30); do
+    if ${COMPOSE} exec -T postgres pg_isready -U dfc -d debate_fact_checker >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
 
-${COMPOSE} up -d --build web
+  echo "Syncing database schema (prisma db push)..."
+  docker run --rm --network debate-fact-checker_default \
+    -v "$PWD/web:/app" -w /app \
+    -e DATABASE_URL="$DB_URL" \
+    node:20-alpine sh -c "npm ci --ignore-scripts && npx prisma db push"
+
+  ${COMPOSE} up -d --build web
+fi
 
 echo "Waiting for web on :8912..."
 for _ in $(seq 1 60); do

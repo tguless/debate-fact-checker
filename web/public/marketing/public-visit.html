@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.googletagmanager.com; connect-src https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://www.googletagmanager.com; img-src https://*.google-analytics.com https://www.googletagmanager.com; base-uri 'none'; form-action 'none'">
+<title>Public visit</title></head><body>
+<p>Optional measurement for public page visits.</p>
+<script>
+(() => {
+  'use strict'
+  const owner = window.frameElement
+  if (location.origin !== 'https://debate.paperiq.ai' || !owner ||
+      owner.parentElement?.id !== 'public-visit-options' || window.parent !== window.top ||
+      navigator.globalPrivacyControl || navigator.doNotTrack === '1') return
+  const id = 'G-G0DZLNTD57'
+  const page = {
+    page_location: 'https://debate.paperiq.ai/',
+    page_title: 'Public entry',
+    page_referrer: owner.dataset.referringSite || ''
+  }
+  window.dataLayer = []
+  function gtag() { window.dataLayer.push(arguments) }
+  gtag('consent', 'default', {
+    analytics_storage: 'granted', ad_storage: 'denied',
+    ad_user_data: 'denied', ad_personalization: 'denied'
+  })
+  const settings = {
+    ...page, send_page_view: false, allow_google_signals: false,
+    allow_ad_personalization_signals: false, cookie_domain: 'none',
+    cookie_prefix: 'pv', cookie_expires: 15552000, cookie_update: false,
+    cookie_flags: 'Secure;SameSite=Lax'
+  }
+  // A newly created stream may initialize a tag as soon as the library loads.
+  // Supply host-only cookies and the sanitized public URL before initialization.
+  gtag('set', settings)
+  gtag('js', new Date())
+  gtag('config', id, settings)
+  gtag('event', 'page_view', { ...page, send_to: id })
+  const script = document.createElement('script')
+  script.async = true
+  script.referrerPolicy = 'no-referrer'
+  script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id)
+  document.head.appendChild(script)
+})()
+</script>
+</body></html>
