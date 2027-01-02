@@ -145,3 +145,10 @@ model AgentTurn {
 
   @@index([analysisId, turnIndex])
 }
+
+// Kept separately so removing an analysis does not restore its request budget.
+model AnalysisRequest {
+  id        String   @id @default(cuid())
+  videoId   String
+  createdAt DateTime @default(now())
+}

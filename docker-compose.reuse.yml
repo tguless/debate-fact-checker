@@ -1,0 +1,5 @@
+# The production web release must not allocate a replacement bridge.
+networks:
+  default:
+    external: true
+    name: debate-fact-checker_default

@@ -26,7 +26,7 @@ fi
 
 GIT_REMOTE="${GIT_REMOTE:-origin}"
 GIT_BRANCH="${GIT_BRANCH:-main}"
-COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.reuse.yml"
 DB_URL="postgresql://dfc:dfc_dev_password@postgres:5432/debate_fact_checker?schema=public"
 
 bootstrap_env() {
@@ -65,8 +65,20 @@ export NEXT_PUBLIC_APP_URL="$(grep '^NEXT_PUBLIC_APP_URL=' .env.local | cut -d= 
 public_web=false
 # Campaign measurement changes use only the existing web deployment path.
 web_release="$(git log -1 --format='%(trailers:key=Eyesense-Deploy,valueonly)')"
-if [[ "$web_release" == public-web || "$web_release" == campaign-web ]]; then
-  if [[ "$web_release" == campaign-web ]]; then
+if [[ "$web_release" == public-web || "$web_release" == campaign-web || "$web_release" == signup-guard ]]; then
+  if [[ "$web_release" == signup-guard ]]; then
+    git diff --quiet --no-renames HEAD^ HEAD -- . \
+        ':(exclude)scripts/deploy-eyesense.sh' \
+        ':(exclude)web/src/app/api/analyze/route.ts' \
+        ':(exclude)web/src/app/api/agent/analyze/route.ts' \
+        ':(exclude)web/prisma/schema.prisma' \
+        ':(exclude)web/src/lib/analysisLimit.ts' \
+        ':(exclude)web/tests/analysisLimit.test.*' \
+        ':(exclude)docker-compose.reuse.yml' || {
+      echo "Unexpected file in a signup protection release." >&2
+      exit 1
+    }
+  elif [[ "$web_release" == campaign-web ]]; then
     git diff --quiet --no-renames HEAD^ HEAD -- . \
         ':(exclude)scripts/deploy-eyesense.sh' \
         ':(exclude)web/src/campaign-milestones.ts' \
@@ -92,6 +104,15 @@ if [[ "$web_release" == public-web || "$web_release" == campaign-web ]]; then
 fi
 
 if $public_web; then
+  if [[ "$web_release" == signup-guard ]]; then
+    ${COMPOSE} exec -T postgres psql -X -v ON_ERROR_STOP=1 -U dfc -d debate_fact_checker <<'SQL'
+CREATE TABLE IF NOT EXISTS "AnalysisRequest" (
+  "id" TEXT PRIMARY KEY,
+  "videoId" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+SQL
+  fi
   ${COMPOSE} up -d --build --no-deps web
 else
   ${COMPOSE} up -d postgres

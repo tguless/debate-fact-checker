@@ -1,3 +1,4 @@
+import { reserveAnalysis, tooManyRequests } from "@/lib/analysisLimit";
 import { runAgentAnalysis } from "@/lib/agent/run-agent";
 import { registerAgentRun, cancelAgentRun, unregisterAgentRun } from "@/lib/agent/run-registry";
 import { prisma } from "@/lib/prisma";
@@ -30,21 +31,26 @@ export async function POST(request: Request) {
     });
   }
 
-  const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
-  const metadata = await fetchVideoMetadata(videoId);
+  const resultOfReservation = await reserveAnalysis(videoId, true);
+  if (resultOfReservation.limited) return tooManyRequests(resultOfReservation.retryAfter);
+  const { analysis } = resultOfReservation;
 
-  const analysis = await prisma.analysis.create({
-    data: {
-      videoUrl,
-      videoId,
-      title: metadata.title,
-      channelName: metadata.channelName,
-      channelUrl: metadata.channelUrl,
-      thumbnailUrl: metadata.thumbnailUrl,
-      status: "PENDING",
-      agentMode: true,
-    },
-  });
+  let metadata;
+  try {
+    metadata = await fetchVideoMetadata(videoId);
+    await prisma.analysis.update({
+      where: { id: analysis.id },
+      data: {
+        title: metadata.title,
+        channelName: metadata.channelName,
+        channelUrl: metadata.channelUrl,
+        thumbnailUrl: metadata.thumbnailUrl,
+      },
+    });
+  } catch {
+    await prisma.analysis.update({ where: { id: analysis.id }, data: { status: "FAILED" } });
+    return Response.json({ error: "Video metadata unavailable" }, { status: 502 });
+  }
 
   const runController = registerAgentRun(analysis.id);
 
@@ -74,7 +80,7 @@ export async function POST(request: Request) {
         for await (const event of runAgentAnalysis(
           analysis.id,
           videoId,
-          videoUrl,
+          analysis.videoUrl,
           runController.signal,
         )) {
           if (event.type === "turn") {

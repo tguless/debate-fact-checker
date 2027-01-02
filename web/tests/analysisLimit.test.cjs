@@ -1,0 +1,26 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+test('concurrent, deleted, duplicate, burst, hourly and expired requests', async t => {
+  assert.equal(new URL(process.env.DATABASE_URL).pathname, '/debate_signup_test');
+  const { prisma } = require('../src/lib/prisma.ts');
+  t.after(() => prisma.$disconnect());
+  const { reserveAnalysis, tooManyRequests } = require('../src/lib/analysisLimit.ts');
+  const attempts = await Promise.all([true,false].map(mode => reserveAnalysis('exampleId01',mode)));
+  assert.equal(attempts.filter(a => a.limited).length, 1);
+  assert.equal(await prisma.analysis.count(), 1);
+  await prisma.analysis.deleteMany();
+  assert.ok((await reserveAnalysis('exampleId01',false)).limited);
+  for(let i=0;i<9;i++) assert.equal((await reserveAnalysis('id'+i,false)).limited, false);
+  assert.ok((await reserveAnalysis('other',true)).limited);
+  const past = new Date(Date.now()-120000);
+  await prisma.analysisRequest.updateMany({data:{createdAt:past}});
+  await prisma.analysisRequest.createMany({data:Array.from({length:20},(_,i)=>({videoId:'prev'+i,createdAt:past}))});
+  const limit = await reserveAnalysis('other',true);
+  assert.ok(limit.limited);
+  const response = tooManyRequests(limit.retryAfter);
+  assert.equal(response.status,429);
+  assert.ok(Number(response.headers.get('Retry-After'))>3300);
+  await prisma.analysisRequest.updateMany({data:{createdAt:new Date(Date.now()-3700000)}});
+  assert.equal((await reserveAnalysis('other',true)).limited,false);
+  assert.equal(await prisma.analysisRequest.count(),1);
+});

@@ -1,3 +1,4 @@
+import { reserveAnalysis, tooManyRequests } from "@/lib/analysisLimit";
 import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -35,15 +36,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
-
-    const analysis = await prisma.analysis.create({
-      data: {
-        videoUrl,
-        videoId,
-        status: "FETCHING_TRANSCRIPT",
-      },
-    });
+    const resultOfReservation = await reserveAnalysis(videoId, false);
+    if (resultOfReservation.limited) return tooManyRequests(resultOfReservation.retryAfter);
+    const { analysis } = resultOfReservation;
 
     try {
       const [{ segments, lang }, metadata] = await Promise.all([
